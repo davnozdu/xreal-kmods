@@ -179,4 +179,14 @@ jobs:
           body: |
             Kernel modules for XREAL One Pro (4.9.38 + vendor ABI), as an xreal-pkg package (`xreal-pkg install kmods`).
             tun (USB Tunnel: NFS/SMB mounts and static programs), cifs + md4/arc4/cmac (SMB through the kernel), zram, pstore/ramoops, wireguard and more; static ip, wg, iperf3.
-            The installer checks the kernel ABI first (abigate.ko loads and refuses itself); on a mismatch the loader stays off. At boot /usrdata/kmods/kmods-boot.sh loads pstore, ramoops, cifs and zram; a crash while loading switches the loader off (/usrdata/kmods/disable).
+
+            New in v1.1.0:
+            - `tcp_bbr`. The loader loads it at boot and selects `bbr` as the default congestion control. Measured through the USB tunnel on a LAN/Wi-Fi path: 26.7 MB/s against 25.5 MB/s for cubic; on the phone's LTE the gain is normally much larger.
+            - `nbd` (plus `/dev/nbd0`): a block device from the NAS over TCP. It needs a userspace `nbd-client`, which this package does not ship yet.
+
+            Not possible as modules on 4.9.38, checked against the vendor config:
+            - netfilter / iptables / NAT / TPROXY: `CONFIG_NETFILTER` is a bool (menuconfig), so these need a rebuilt kernel.
+            - dm-crypt / device-mapper: `dm-mod.ko` needs `dm_kobject_release`, which lives in `dm-builtin.o` inside vmlinux; the vendor kernel does not have `CONFIG_BLK_DEV_DM` and does not export it (`insmod: unknown symbol dm_kobject_release`).
+            - sch_fq / fq_codel: `CONFIG_NET_SCHED` is off, so there is no qdisc layer at all.
+
+            The installer checks the kernel ABI first (abigate.ko loads and refuses itself); on a mismatch the loader stays off. At boot /usrdata/kmods/kmods-boot.sh loads pstore, ramoops, cifs and tcp_bbr; a crash while loading switches the loader off (/usrdata/kmods/disable).
