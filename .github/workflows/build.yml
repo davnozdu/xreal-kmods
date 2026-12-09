@@ -1,0 +1,182 @@
+name: kmods
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  KVER: 4.9.38
+  WG_COMPAT: v1.0.20220627
+  WG_TOOLS: v1.0.20210914
+  IPROUTE2: 6.1.0
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache downloads (tarballs only, the tree is re-extracted and patched every run)
+        uses: actions/cache@v4
+        with:
+          path: dl
+          key: dl-${{ env.KVER }}-${{ env.WG_COMPAT }}-${{ env.WG_TOOLS }}-${{ env.IPROUTE2 }}-v2
+
+      - name: Host deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bc bison flex libssl-dev xz-utils wget make cpio gcc-aarch64-linux-gnu
+
+      - name: Downloads
+        run: |
+          set -e
+          mkdir -p dl && cd dl
+          get() { [ -s "$2" ] && return 0; echo "GET $1"; curl -fsSL --retry 5 --retry-delay 5 --connect-timeout 30 "$1" -o "$2" || { rm -f "$2"; return 1; }; }
+          get2() { get "$1" "$3" || get "$2" "$3"; }
+          get2 https://cdn.kernel.org/pub/linux/kernel/v4.x/linux-$KVER.tar.xz https://mirrors.edge.kernel.org/pub/linux/kernel/v4.x/linux-$KVER.tar.xz linux.tar.xz
+          get https://mirrors.edge.kernel.org/pub/tools/crosstool/files/bin/x86_64/7.5.0/x86_64-gcc-7.5.0-nolibc-aarch64-linux.tar.xz tc.tar.xz
+          get https://github.com/WireGuard/wireguard-linux-compat/archive/refs/tags/$WG_COMPAT.tar.gz wgc.tar.gz
+          get https://github.com/WireGuard/wireguard-tools/archive/refs/tags/$WG_TOOLS.tar.gz wgt.tar.gz
+          get2 https://mirrors.edge.kernel.org/pub/linux/utils/net/iproute2/iproute2-$IPROUTE2.tar.xz https://github.com/iproute2/iproute2/archive/refs/tags/v$IPROUTE2.tar.gz iproute2.tar.xz
+          ls -l
+
+      - name: Cross toolchain (gcc 7.5.0 nolibc aarch64, same as vendor)
+        run: |
+          sudo tar -C /opt -xf dl/tc.tar.xz
+          tcbin="$(dirname "$(find /opt -maxdepth 4 -type f -name aarch64-linux-gcc | head -1)")"
+          test -x "$tcbin/aarch64-linux-gcc"
+          echo "$tcbin" >> "$GITHUB_PATH"
+
+      - name: Kernel tree + vendor-ABI patches
+        run: |
+          set -e
+          tar xf dl/linux.tar.xz
+          K=linux-$KVER
+          # vendor kernel = 4.9.38 + arm64 THREAD_INFO_IN_TASK series from v4.10
+          python3 patches/thread_info_in_task.py $K
+          # zram's Kconfig would `select CRYPTO_LZO` into the image; keep lzo a module
+          sed -i '/^[[:space:]]*select CRYPTO_LZO[[:space:]]*$/d' $K/drivers/block/zram/Kconfig
+
+      - name: Configure (vendor config + modules.fragment) and config gate
+        run: |
+          set -e
+          export ARCH=arm64
+          K=linux-$KVER
+          mkdir -p out
+          cat config/vendor-$KVER.config config/modules.fragment > out/.config
+          make -C $K O="$PWD/out" olddefconfig >/dev/null
+          python3 tools/config_gate.py config/vendor-$KVER.config out/.config config/allowed-new-y.txt $K config/allowed-dropped.txt
+
+      - name: Build modules
+        run: |
+          export ARCH=arm64 CROSS_COMPILE=aarch64-linux-
+          make -C linux-$KVER O="$PWD/out" -j"$(nproc)" \
+            HOSTCFLAGS="-O2 -std=gnu89 -fcommon" modules
+
+      - name: task_struct offsets of our build (diagnostics)
+        run: |
+          export ARCH=arm64 CROSS_COMPILE=aarch64-linux-
+          make -C linux-$KVER O="$PWD/out" M="$PWD/offsets" modules >/dev/null
+          aarch64-linux-readelf -sW offsets/off.o | awk '$8 ~ /^(off|sz)_/ {printf "%-24s %5d 0x%x\n", $8, $3-1, $3-1}'
+
+      - name: ABI gate (compile-time offsets vs vendor modules)
+        run: |
+          export ARCH=arm64 CROSS_COMPILE=aarch64-linux-
+          echo 'obj-m := abigate.o' > probe/Makefile
+          make -C linux-$KVER O="$PWD/out" M="$PWD/probe" HOSTCFLAGS="-fcommon" modules
+
+      - name: WireGuard (wireguard-linux-compat, out of tree)
+        run: |
+          set -e
+          export ARCH=arm64 CROSS_COMPILE=aarch64-linux-
+          tar xzf dl/wgc.tar.gz
+          make -C linux-$KVER O="$PWD/out" M="$PWD/wireguard-linux-compat-${WG_COMPAT#v}/src" \
+            HOSTCFLAGS="-fcommon" modules
+
+      - name: v4l2loopback (out of tree; /dev/videoN fed from the vendor camera)
+        continue-on-error: true
+        run: |
+          set -e
+          export ARCH=arm64 CROSS_COMPILE=aarch64-linux-
+          [ -s dl/v4l2loopback.tar.gz ] || wget -q https://github.com/umlaeute/v4l2loopback/archive/refs/tags/v0.12.7.tar.gz -O dl/v4l2loopback.tar.gz
+          tar xzf dl/v4l2loopback.tar.gz
+          make -C linux-$KVER O="$PWD/out" M="$PWD/v4l2loopback-0.12.7" HOSTCFLAGS="-fcommon" modules
+
+      - name: Userspace - wg and ip (static, aarch64)
+        run: |
+          set -e
+          CC=aarch64-linux-gnu-gcc
+          tar xzf dl/wgt.tar.gz
+          make -C wireguard-tools-${WG_TOOLS#v}/src CC=$CC LDFLAGS=-static WITH_WGQUICK=no wg
+          tar xf dl/iproute2.tar.xz
+          cd iproute2-$IPROUTE2
+          PKG_CONFIG=/bin/false CC=$CC ./configure >/dev/null
+          sed -i -E 's/^(HAVE_(ELF|SELINUX|MNL|CAP|BERKELEY_DB|LIBBSD|ATM)|TC_CONFIG_ATM)[^=]*:?=.*$//' config.mk
+          CFLAGS="-O2" make CC=$CC LDFLAGS=-static SUBDIRS="lib ip" -j"$(nproc)"
+          file ip/ip
+
+      - name: Userspace - iperf3 (static, aarch64) for USB/network throughput tests
+        continue-on-error: true
+        run: |
+          set -e
+          [ -s dl/iperf3.tar.gz ] || curl -fsSL --retry 5 https://github.com/esnet/iperf/releases/download/3.17.1/iperf-3.17.1.tar.gz -o dl/iperf3.tar.gz
+          tar xzf dl/iperf3.tar.gz
+          cd iperf-3.17.1
+          ./configure --host=aarch64-linux-gnu CC=aarch64-linux-gnu-gcc --enable-static --disable-shared \
+            --without-openssl --without-sctp --enable-static-bin >/dev/null
+          make -j"$(nproc)" >/dev/null
+          aarch64-linux-gnu-strip src/iperf3 && file src/iperf3 | tee /dev/stderr | grep -q 'statically linked'
+
+      - name: Collect
+        run: |
+          set -e
+          mkdir -p dist/kmods dist/bin dist/scripts
+          find out -name '*.ko' -exec cp {} dist/kmods/ \;
+          cp probe/abigate.ko dist/kmods/
+          cp wireguard-linux-compat-*/src/wireguard.ko dist/kmods/
+          cp v4l2loopback-*/v4l2loopback.ko dist/kmods/ 2>/dev/null || echo 'no v4l2loopback'
+          for f in dist/kmods/*.ko; do aarch64-linux-strip --strip-debug "$f"; done
+          cp wireguard-tools-*/src/wg iproute2-*/ip/ip dist/bin/
+          cp iperf-*/src/iperf3 dist/bin/ 2>/dev/null || echo 'no iperf3'
+          aarch64-linux-gnu-strip dist/bin/*
+          cp scripts/*.sh dist/scripts/
+          # dependency table for scripts/kmod.sh: "<name> <dep,dep>"
+          for f in dist/kmods/*.ko; do
+            n=$(basename "$f" .ko)
+            d=$(strings "$f" | sed -n 's/^depends=//p' | head -1)
+            echo "$n $d"
+          done | sort > dist/kmods/deps.txt
+          cat dist/kmods/deps.txt
+          for f in dist/kmods/*.ko; do strings "$f" | grep -m1 '^vermagic=' | sed "s|^|$(basename $f): |"; done
+          cp out/.config dist/kmods/build.config
+          (cd dist && find . -type f ! -name SHA256SUMS -exec sha256sum {} + | sort -k2 > SHA256SUMS)
+          du -sh dist/*
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xreal-kmods-${{ env.KVER }}
+          path: dist/
+
+      - name: xreal-pkg package (tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          set -e
+          mkdir -p rel
+          sh xpkg/make.sh "$GITHUB_REF_NAME" dist "$PWD/rel/xreal-kmods.tar.gz"
+          (cd rel && sha256sum xreal-kmods.tar.gz > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - name: Publish release (tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            rel/xreal-kmods.tar.gz
+            rel/SHA256SUMS.txt
+          body: |
+            Kernel modules for XREAL One Pro (4.9.38 + vendor ABI), as an xreal-pkg package (`xreal-pkg install kmods`).
+            tun (USB Tunnel: NFS/SMB mounts and static programs), cifs + md4/arc4/cmac (SMB through the kernel), zram, pstore/ramoops, wireguard and more; static ip, wg, iperf3.
+            The installer checks the kernel ABI first (abigate.ko loads and refuses itself); on a mismatch the loader stays off. At boot /usrdata/kmods/kmods-boot.sh loads pstore, ramoops, cifs and zram; a crash while loading switches the loader off (/usrdata/kmods/disable).

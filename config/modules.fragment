@@ -1,0 +1,78 @@
+# Модули поверх вендорского конфига. Только =m (и bool-подопции самих модулей,
+# перечисленные в config/allowed-new-y.txt). Всё остальное = вендор.
+
+# --- память: zram (+ lz4 как альтернативный компрессор)
+CONFIG_ZSMALLOC=m
+CONFIG_ZRAM=m
+CONFIG_CRYPTO_LZO=m
+CONFIG_CRYPTO_LZ4=m
+
+# --- аппаратное AES/GHASH/CRC32 ядра A53 (aes/pmull/crc32 есть в /proc/cpuinfo)
+CONFIG_ARM64_CRYPTO=y
+CONFIG_CRYPTO_AES_ARM64_CE=m
+CONFIG_CRYPTO_AES_ARM64_CE_BLK=m
+CONFIG_CRYPTO_AES_ARM64_CE_CCM=m
+CONFIG_CRYPTO_GHASH_ARM64_CE=m
+CONFIG_CRYPTO_CRC32_ARM64=m
+
+# --- сеть: TUN (wireguard-go/tailscale/openvpn), UDP-туннель для WireGuard
+CONFIG_TUN=m
+# NET_UDP_TUNNEL is invisible (select-only): VXLAN selects it, and with it
+# udp_tunnel.ko + ip6_udp_tunnel.ko that wireguard needs
+CONFIG_VXLAN=m
+
+# --- SMB2/3 клиент
+CONFIG_CIFS=m
+CONFIG_CIFS_SMB2=y
+CONFIG_CIFS_XATTR=y
+
+# --- файловые системы
+CONFIG_OVERLAY_FS=m
+CONFIG_SQUASHFS=m
+CONFIG_SQUASHFS_XZ=y
+CONFIG_SQUASHFS_LZ4=y
+CONFIG_ISO9660_FS=m
+CONFIG_JOLIET=y
+CONFIG_UDF_FS=m
+CONFIG_NTFS_FS=m
+
+# --- ввод из userspace (виртуальная клавиатура/мышь/жесты)
+CONFIG_INPUT_MISC=y
+CONFIG_INPUT_UINPUT=m
+
+# --- звук: петля ALSA (запись/микширование того, что играет)
+CONFIG_SND_ALOOP=m
+
+# --- отладка: логи паник/консоли переживают ребут вотчдогом (ramoops@0x26200000 уже в DT)
+CONFIG_PSTORE=m
+CONFIG_PSTORE_RAM=m
+# zlib в ядре очков нет; LZO_COMPRESS/DECOMPRESS вендор держит =y
+# CONFIG_PSTORE_ZLIB_COMPRESS is not set
+CONFIG_PSTORE_LZO_COMPRESS=y
+CONFIG_PSTORE_CONSOLE=y
+CONFIG_PSTORE_PMSG=y
+# USB_MON: impossible as a module here - usbcore must be built with the hooks
+
+# --- IIO: триггеры с точным периодом для IMU (свой темп опроса гироскопа)
+CONFIG_IIO_HRTIMER_TRIGGER=m
+CONFIG_IIO_SYSFS_TRIGGER=m
+
+# --- USB-хост: UART-адаптеры, USB-Ethernet, USB-звук, геймпады
+CONFIG_USB_ACM=m
+CONFIG_USB_SERIAL=m
+CONFIG_USB_SERIAL_CH341=m
+CONFIG_USB_SERIAL_CP210X=m
+CONFIG_USB_SERIAL_FTDI_SIO=m
+CONFIG_USB_SERIAL_PL2303=m
+CONFIG_USB_USBNET=m
+CONFIG_USB_NET_CDCETHER=m
+CONFIG_USB_NET_CDC_NCM=m
+CONFIG_USB_NET_AX88179_178A=m
+CONFIG_SND_USB_AUDIO=m
+CONFIG_INPUT_JOYDEV=m
+CONFIG_HID_MICROSOFT=m
+CONFIG_HID_SONY=m
+
+# --- AF_ALG: крипто ядра (и AES-CE) из userspace
+CONFIG_CRYPTO_USER_API_HASH=m
+CONFIG_CRYPTO_USER_API_SKCIPHER=m
