@@ -76,3 +76,39 @@ CONFIG_HID_SONY=m
 # --- AF_ALG: крипто ядра (и AES-CE) из userspace
 CONFIG_CRYPTO_USER_API_HASH=m
 CONFIG_CRYPTO_USER_API_SKCIPHER=m
+
+# --- TCP: BBR для мобильных каналов (LTE через телефон).
+# NET_SCHED у вендора выключен, поэтому fq/fq_codel модулями не сделать;
+# BBR работает и без них, только без шейпинга на qdisc.
+CONFIG_TCP_CONG_BBR=m
+
+# --- нетфильтр: в вендорском конфиге выключен целиком.
+# TPROXY + socket match позволяют завернуть TCP/UDP в туннель правилами
+# (альтернатива hev-socks5-tunnel + libxtun), NAT — раздавать интернет дальше.
+CONFIG_NETFILTER=m
+CONFIG_NETFILTER_ADVANCED=y
+CONFIG_NF_CONNTRACK=m
+CONFIG_NF_CONNTRACK_IPV4=m
+CONFIG_NF_DEFRAG_IPV4=m
+CONFIG_NETFILTER_XTABLES=m
+CONFIG_NETFILTER_XT_NAT=m
+CONFIG_NETFILTER_XT_MATCH_CONNTRACK=m
+CONFIG_NETFILTER_XT_MATCH_SOCKET=m
+CONFIG_NETFILTER_XT_TARGET_TPROXY=m
+CONFIG_IP_NF_IPTABLES=m
+CONFIG_IP_NF_FILTER=m
+CONFIG_IP_NF_MANGLE=m
+CONFIG_NF_NAT=m
+CONFIG_NF_NAT_IPV4=m
+CONFIG_IP_NF_NAT=m
+
+# --- dm-crypt: шифрованные контейнеры в media_data (AES-CE собирается выше)
+CONFIG_BLK_DEV_DM=m
+CONFIG_BLK_DEV_DM_BUILTIN=y
+CONFIG_DM_CRYPT=m
+
+# --- NBD: блочное устройство с NAS по TCP
+CONFIG_BLK_DEV_NBD=m
+
+# --- UVC: USB-камера (медиа-ядро у вендора =y, VIDEO_V4L2 =y)
+CONFIG_USB_VIDEO_CLASS=m
