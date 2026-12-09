@@ -84,6 +84,10 @@ CONFIG_CRYPTO_USER_API_SKCIPHER=m
 # встроенным остаётся только cubic).
 CONFIG_TCP_CONG_ADVANCED=y
 CONFIG_TCP_CONG_BBR=m
+# остальные CC по умолчанию стали бы =m (у BIC/Westwood/H-TCP default m) — не нужны
+# CONFIG_TCP_CONG_BIC is not set
+# CONFIG_TCP_CONG_WESTWOOD is not set
+# CONFIG_TCP_CONG_HTCP is not set
 
 # --- нетфильтр: НЕЛЬЗЯ модулем. В 4.9 CONFIG_NETFILTER — это bool (menuconfig),
 # поэтому iptables/NAT/TPROXY возможны только со своим ядром. Не включать.
