@@ -80,12 +80,18 @@ CONFIG_CRYPTO_USER_API_SKCIPHER=m
 # --- TCP: BBR для мобильных каналов (LTE через телефон).
 # NET_SCHED у вендора выключен, поэтому fq/fq_codel модулями не сделать;
 # BBR работает и без них, только без шейпинга на qdisc.
+# TCP_CONG_ADVANCED — bool-меню, без него список CC не виден (сам образ не меняется:
+# встроенным остаётся только cubic).
+CONFIG_TCP_CONG_ADVANCED=y
 CONFIG_TCP_CONG_BBR=m
 
 # --- нетфильтр: НЕЛЬЗЯ модулем. В 4.9 CONFIG_NETFILTER — это bool (menuconfig),
 # поэтому iptables/NAT/TPROXY возможны только со своим ядром. Не включать.
 
-# --- dm-crypt: шифрованные контейнеры в media_data (AES-CE собирается выше)
+# --- dm-crypt: шифрованные контейнеры в media_data (AES-CE собирается выше).
+# MD — тоже bool-меню в 4.9, внутри него живёт BLK_DEV_DM; для модулей это только
+# разблокировка сборки, dm-mod.ko от md_mod.ko не зависит.
+CONFIG_MD=y
 CONFIG_BLK_DEV_DM=m
 CONFIG_BLK_DEV_DM_BUILTIN=y
 CONFIG_DM_CRYPT=m
