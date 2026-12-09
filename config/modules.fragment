@@ -104,3 +104,20 @@ CONFIG_DM_CRYPT=m
 CONFIG_BLK_DEV_NBD=m
 
 # UVC уже встроен у вендора (CONFIG_USB_VIDEO_CLASS=y) — модуль не нужен.
+
+# --- USB/IP: USB-устройство с NAS (DVB-тюнер, флешка) как локальное.
+# usbip-core обязателен, vhci — клиентская сторона (то, что нам нужно),
+# host — если захотим отдавать свои устройства наружу.
+CONFIG_USBIP_CORE=m
+CONFIG_USBIP_VHCI_HCD=m
+CONFIG_USBIP_HOST=m
+
+# --- USB-аудио гаджет UAC2: сейчас в прошивке UAC1 (CONFIG_USB_F_UAC1=y).
+# Даёт 24-бит и явный feedback для хоста. Гаджет вендора не трогаем, модуль
+# просто лежит рядом; переключение — отдельное решение в configfs.
+CONFIG_USB_CONFIGFS_F_UAC2=y
+CONFIG_USB_F_UAC2=m
+
+# --- hwmon: ток/напряжение по i2c (INA219/INA226), если припаять шунт
+CONFIG_HWMON=y
+CONFIG_SENSORS_INA2XX=m
