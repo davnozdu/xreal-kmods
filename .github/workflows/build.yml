@@ -2,6 +2,10 @@ name: kmods
 
 on:
   push:
+    paths-ignore:
+      - '**.md'
+      - '.github/FUNDING.yml'
+      - 'LICENSE*'
   workflow_dispatch:
 
 permissions:
