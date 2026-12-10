@@ -1,5 +1,7 @@
 # xreal-kmods — модули ядра для XREAL One Pro
 
+[![Sponsor](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-EA4AAA?logo=github&logoColor=white)](https://github.com/sponsors/davnozdu)
+
 Модули Linux 4.9.38, собранные под ядро очков XREAL One Pro, и пакет `kmods` для
 [xreal-installer](https://github.com/davnozdu/xreal-installer) (`xreal-pkg install kmods`).
 
@@ -41,3 +43,13 @@ GitHub Actions (`.github/workflows/build.yml`): ванильное ядро с k
 
 Модули и патчи — под GPL-2.0, как ядро Linux; сторонние модули (wireguard-linux-compat,
 v4l2loopback) — под их лицензиями, исходники скачиваются при сборке.
+
+## Поддержать проект
+
+Проект делается один, в свободное время и бесплатно. Если он сэкономил вам время —
+можно отблагодарить:
+
+- **GitHub Sponsors**: https://github.com/sponsors/davnozdu — разово или ежемесячно
+- **PayPal**: https://paypal.me/davnozdu
+
+[![Sponsor](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-EA4AAA?logo=github&logoColor=white)](https://github.com/sponsors/davnozdu)
